@@ -77,11 +77,24 @@ test("adds both tasks in creation order on the same page", () => {
   assert.deepEqual(app.tasks, ["Buy milk", "Read a book"]);
 });
 
-test("ignores whitespace-only tasks and displays task text literally", () => {
+test("blank submissions leave empty and populated lists unchanged", () => {
   const app = openTaskList();
-  app.submit("   ");
-  assert.deepEqual(app.tasks, []);
+  const blanks = ["", "   ", " \t\u00a0 "];
+  for (const value of blanks) {
+    app.submit(value);
+    assert.deepEqual(app.tasks, []);
+  }
 
+  app.submit("Buy milk");
+  assert.deepEqual(app.tasks, ["Buy milk"]);
+  for (const value of blanks) {
+    app.submit(value);
+    assert.deepEqual(app.tasks, ["Buy milk"]);
+  }
+});
+
+test("trims task descriptions and displays text literally", () => {
+  const app = openTaskList();
   app.submit("  Read <chapter 1>  ");
   assert.deepEqual(app.tasks, ["Read <chapter 1>"]);
 });
@@ -99,7 +112,7 @@ const chrome = process.env.CHROME_BIN || [
   "/usr/bin/chromium-browser",
 ].find(path => existsSync(path));
 
-test("clicking Add Task twice keeps the original document and ordered list", {
+test("Add Task ignores blank entries and preserves document and task order", {
   skip: chrome ? false : "Set CHROME_BIN to a local Chrome or Chromium executable",
 }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), "todo-test-"));
@@ -135,7 +148,7 @@ test("clicking Add Task twice keeps the original document and ordered list", {
           result.textContent = JSON.stringify(states);
         }
         record();
-        for (const task of ["Buy milk", "Read a book"]) {
+        for (const task of ["Buy milk", "", "   ", "Read a book"]) {
           const doc = frame.contentDocument;
           doc.querySelector("#task-input").value = task;
           const button = Array.from(doc.querySelectorAll("button"))
@@ -155,6 +168,8 @@ test("clicking Add Task twice keeps the original document and ordered list", {
   assert.ok(result, "Browser did not report task list states");
   assert.deepEqual(JSON.parse(result[1]), [
     { sameDocument: true, tasks: [] },
+    { sameDocument: true, tasks: ["Buy milk"] },
+    { sameDocument: true, tasks: ["Buy milk"] },
     { sameDocument: true, tasks: ["Buy milk"] },
     { sameDocument: true, tasks: ["Buy milk", "Read a book"] },
   ]);
